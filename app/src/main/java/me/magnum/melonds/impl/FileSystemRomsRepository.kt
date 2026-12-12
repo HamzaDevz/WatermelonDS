@@ -1,5 +1,6 @@
 package me.magnum.melonds.impl
 
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import me.magnum.melonds.extensions.findChildUri
@@ -228,6 +229,12 @@ class FileSystemRomsRepository(
     }
 
     override suspend fun getFrontendRomAtUri(uri: Uri): FrontendRomLookup = withContext(Dispatchers.IO) {
+        // odin3-lab: a file:// copy in the app's own folder, outside any ROM folder; only files the app can read open
+        if (uri.scheme == ContentResolver.SCHEME_FILE) {
+            val readable = runCatching { context.contentResolver.openFileDescriptor(uri, "r")?.use { true } ?: false }.getOrDefault(false)
+            val rom = if (readable) getRomAtUri(uri) else null
+            return@withContext rom?.let { FrontendRomLookup.Found(it) } ?: FrontendRomLookup.UnverifiedLocation
+        }
         val incomingDocumentId = documentId(uri)
         val descriptorFile by lazy {
             FileUtils.getAbsolutePathFromSingleUri(context, uri)

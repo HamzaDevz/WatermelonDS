@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.text.InputType
+import android.util.SparseIntArray
 import android.util.TypedValue
 import android.view.Display
 import android.view.Gravity
@@ -293,6 +294,8 @@ open class EmulatorActivity : AppCompatActivity() {
     private var startupPresentationRefreshAttempts = 0
     private var rendererDebugPauseEmulation = true
     private var isClosingEmulator = false
+    private val exitComboHeld = SparseIntArray()
+    private var exitingToFrontend = false
     private var isFrameRenderCoordinatorStopped = false
     private var excludeTouchScreenFromSystemGestures = false
     private var externalDisplayMode = ExternalDisplayMode.MELON_DUAL_DS
@@ -3956,7 +3959,35 @@ open class EmulatorActivity : AppCompatActivity() {
         window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
 
+    // odin3: Select+Start held together on one pad closes the game (auto save state included) and goes back to the
+    // frontend that launched it (ES-DE), the same exit in every emulator of the console
+    private fun handleExitCombo(event: KeyEvent): Boolean {
+        val bit = when (event.keyCode) {
+            KeyEvent.KEYCODE_BUTTON_SELECT -> 1
+            KeyEvent.KEYCODE_BUTTON_START -> 2
+            else -> return false
+        }
+        val held = exitComboHeld.get(event.deviceId)
+        if (event.action == KeyEvent.ACTION_UP) {
+            exitComboHeld.put(event.deviceId, held and bit.inv())
+            return false
+        }
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+            return false
+        }
+        exitComboHeld.put(event.deviceId, held or bit)
+        if ((held or bit) != 3 || exitingToFrontend) {
+            return false
+        }
+        exitingToFrontend = true
+        viewModel.exitEmulator(force = true)
+        return true
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (handleExitCombo(event))
+            return true
+
         if (!activeOverlays.hasActiveOverlays() && nativeInputListener.onKeyEvent(event))
             return true
 

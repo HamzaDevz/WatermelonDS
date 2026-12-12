@@ -4,6 +4,7 @@ import me.magnum.melonds.multiplayer.phantom.PhantomPlayer
 import me.magnum.melonds.multiplayer.MultiplayerSession
 import me.magnum.melonds.multiplayer.MultiplayerRoom
 
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.net.Uri
@@ -790,6 +791,8 @@ class EmulatorViewModel @Inject constructor(
     private fun frontendRomLaunchState(lookup: FrontendRomLookup): EmulatorState {
         val message = when (lookup) {
             is FrontendRomLookup.Found -> {
+                // odin3-lab: a file:// ROM has no ROM folder, it saves where an ordinary launch would (getSaveFileDirectory(rom))
+                if (lookup.rom.uri.scheme == ContentResolver.SCHEME_FILE) return EmulatorState.ValidatingRom(lookup.rom)
                 val saveDirectory = if (settingsRepository.saveNextToRomFile()) {
                     lookup.rom.parentTreeUri
                 } else {

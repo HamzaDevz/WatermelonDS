@@ -16,6 +16,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import me.magnum.melonds.MelonDSAndroidInterface
 import me.magnum.melonds.MelonEmulator
+import me.magnum.melonds.multiplayer.phantom.PhantomPlayer
+import me.magnum.melonds.multiplayer.MultiplayerSession
 import me.magnum.melonds.common.PermissionHandler
 import me.magnum.melonds.common.romprocessors.RomFileProcessorFactory
 import me.magnum.melonds.common.runtime.ScreenshotFrameBufferProvider
@@ -65,6 +67,7 @@ class AndroidEmulatorManager(
         private const val RA_SUBMISSION_TAG = "RASubmission"
         private const val GBAModeNotSupported = 2
         private const val BadExceptionRegion = 3
+        private const val WirelessUnsupported = 5
         private const val PowerOff = 4
     }
 
@@ -301,11 +304,11 @@ class AndroidEmulatorManager(
         }
     }
 
-    override suspend fun loadRom(rom: Rom, cheats: List<Cheat>): RomLaunchResult = withContext(Dispatchers.IO) {
+    override suspend fun loadRom(rom: Rom, cheats: List<Cheat>, saveDirectory: Uri?): RomLaunchResult = withContext(Dispatchers.IO) {
         if (!beginNandSession(rom.resolvedDsiProfile)) return@withContext RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.NDS_FAILED)
         var successful = false
         try {
-            val result = loadRomWithNandOwnership(rom, cheats)
+            val result = loadRomWithNandOwnership(rom, cheats, saveDirectory)
             synchronized(sessionControlLock) {
                 if (sessionStopRequested) return@withContext RomLaunchResult.LaunchFailed(MelonEmulator.LoadResult.NDS_FAILED)
                 successful = result is RomLaunchResult.LaunchSuccessful
@@ -316,7 +319,7 @@ class AndroidEmulatorManager(
         }
     }
 
-    private suspend fun loadRomWithNandOwnership(rom: Rom, cheats: List<Cheat>): RomLaunchResult {
+    private suspend fun loadRomWithNandOwnership(rom: Rom, cheats: List<Cheat>, saveDirectory: Uri?): RomLaunchResult {
         return withContext(Dispatchers.IO) {
             try {
                 if (rom.isInstalledDsiWareShortcut) {
@@ -326,7 +329,7 @@ class AndroidEmulatorManager(
                 val fileRomProcessor = romFileProcessorFactory.getFileRomProcessorForDocument(rom.uri)
                 val romUri = fileRomProcessor?.getRealRomUri(rom) ?: return@withContext RomLaunchResult.LaunchFailedRomNotSupported
                 val sram = try {
-                    sramProvider.getSramForRom(rom)
+                    PhantomPlayer.current?.save ?: sramProvider.getSramForRom(rom, saveDirectory)
                 } catch (exception: SramLoadException) {
                     return@withContext RomLaunchResult.LaunchFailedSramProblem(exception)
                 }
@@ -343,6 +346,8 @@ class AndroidEmulatorManager(
                     RomGbaSlotConfig.MemoryExpansion -> MelonEmulator.GbaSlotType.MEMORY_EXPANSION
                     RomGbaSlotConfig.RumblePak -> MelonEmulator.GbaSlotType.RUMBLE_PAK
                     RomGbaSlotConfig.AnalogInput -> MelonEmulator.GbaSlotType.ANALOG_INPUT
+                    RomGbaSlotConfig.MotionPakHomebrew -> MelonEmulator.GbaSlotType.MOTION_PAK_HOMEBREW
+                    RomGbaSlotConfig.MotionPakRetail -> MelonEmulator.GbaSlotType.MOTION_PAK_RETAIL
                 }
                 Log.w(TAG, "loadRom: rom='${rom.name}' gbaSlotType=${gbaSlotType.name}")
 
@@ -704,6 +709,7 @@ class AndroidEmulatorManager(
     }
 
     override fun stopEmulator() = synchronized(sessionControlLock) {
+        if (activeNandSession == null) return
         if (sessionLoading) {
             sessionStopRequested = true
             return
@@ -779,7 +785,7 @@ class AndroidEmulatorManager(
             consoleType = consoleType,
             micSource = getRomOptionOrDefault(rom.config.runtimeMicSource, baseConfiguration.micSource),
             dsiWareAutoloadTitleId = rom.installedDsiWareTitleId ?: 0L,
-        ).run { getPermissionAdjustedConfiguration(this) }
+        ).run { getRuntimeAdjustedConfiguration(this) }
     }
 
     private suspend fun getFirmwareEmulatorConfiguration(consoleType: ConsoleType): EmulatorConfiguration {
@@ -788,7 +794,7 @@ class AndroidEmulatorManager(
             useCustomBios = true,
             showBootScreen = true,
             dsiWareAutoloadTitleId = 0L,
-        ).run { getPermissionAdjustedConfiguration(this) }
+        ).run { getRuntimeAdjustedConfiguration(this) }
     }
 
     private fun <T, U> getRomOptionOrDefault(romOption: T, default: U): U where T : RuntimeEnum<T, U> {
@@ -799,14 +805,19 @@ class AndroidEmulatorManager(
         }
     }
 
-    private suspend fun getPermissionAdjustedConfiguration(originalConfiguration: EmulatorConfiguration): EmulatorConfiguration {
-        if (originalConfiguration.micSource == MicSource.DEVICE) {
+    private suspend fun getRuntimeAdjustedConfiguration(originalConfiguration: EmulatorConfiguration): EmulatorConfiguration {
+        val source = PhantomPlayer.current?.configuration(originalConfiguration) ?: originalConfiguration
+        val configuration = source.copy(
+            rendererConfiguration = MultiplayerSession.configureRenderer(originalConfiguration.rendererConfiguration),
+            lowLatencyEnabled = originalConfiguration.lowLatencyEnabled && !MultiplayerSession.active,
+        )
+        if (configuration.micSource == MicSource.DEVICE) {
             if (!permissionHandler.checkPermission(android.Manifest.permission.RECORD_AUDIO)) {
-                return originalConfiguration.copy(micSource = MicSource.NONE)
+                return configuration.copy(micSource = MicSource.NONE)
             }
         }
 
-        return originalConfiguration
+        return configuration
     }
 
     private fun EmulatorConfiguration.withPreparedDldiConfiguration(): EmulatorConfiguration? {
@@ -835,6 +846,7 @@ class AndroidEmulatorManager(
             GBAModeNotSupported -> EmulatorEvent.Stop.Reason.GBAModeNotSupported
             BadExceptionRegion -> EmulatorEvent.Stop.Reason.BadExceptionRegion
             PowerOff -> EmulatorEvent.Stop.Reason.PowerOff
+            WirelessUnsupported -> EmulatorEvent.Stop.Reason.WirelessUnsupported
             else -> null
         }
     }

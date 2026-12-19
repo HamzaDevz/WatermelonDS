@@ -11,11 +11,17 @@ import me.magnum.melonds.domain.model.InputConfig
 import java.util.Locale
 import kotlin.math.absoluteValue
 
-class InputProcessor(private val controllerConfiguration: ControllerConfiguration, private val systemInputListener: IInputListener, private val frontendInputListener: IInputListener, private val slot2AnalogInput: Slot2AnalogInput) : INativeInputListener {
+class InputProcessor(private val controllerConfiguration: ControllerConfiguration, private val systemInputListener: IInputListener, private val frontendInputListener: IInputListener, private val slot2AnalogInput: Slot2AnalogInput, private val stylusController: StylusController? = null) : INativeInputListener {
     companion object {
         private const val TAG = "InputProcessor"
         private const val SLOT2_ANALOG_LOG_INTERVAL_MS = 1500L
         private const val SLOT2_RAW_ANALOG_PRIORITY_MS = 150L
+        private val STYLUS_STICK_AXES = setOf(
+            MotionEvent.AXIS_Z,
+            MotionEvent.AXIS_RZ,
+            MotionEvent.AXIS_RX,
+            MotionEvent.AXIS_RY,
+        )
         private val slot2XAxisFallbackCodes = intArrayOf(
             MotionEvent.AXIS_X,
             MotionEvent.AXIS_HAT_X,
@@ -69,7 +75,30 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
         axisStates = axis.associateWith { AxisState(0f, false) }
     }
 
+    private val stylusBinding = StylusBinding(controllerConfiguration, stylusAvailable = stylusController != null)
+
     override fun onKeyEvent(keyEvent: KeyEvent): Boolean {
+        when (stylusBinding.stylusKeyAction(keyEvent.keyCode)) {
+            StylusKey.TOGGLE -> {
+                if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount == 0) {
+                    stylusController?.toggle()
+                    onStylusToggled()
+                }
+                return true
+            }
+            StylusKey.TAP -> {
+                val stylus = stylusController
+                if (stylus != null && stylus.enabled) {
+                    when (keyEvent.action) {
+                        KeyEvent.ACTION_DOWN -> stylus.tapPressed()
+                        KeyEvent.ACTION_UP -> stylus.tapReleased()
+                    }
+                    return true
+                }
+            }
+            null -> Unit
+        }
+
         val fromController = keyEvent.isFromSource(InputDevice.SOURCE_CLASS_JOYSTICK)
             || keyEvent.isFromSource(InputDevice.SOURCE_JOYSTICK)
             || keyEvent.isFromSource(InputDevice.SOURCE_GAMEPAD)
@@ -150,13 +179,29 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
         pressedChordKeys.clear()
         chords.forEach { dispatchInputReleased(it.chord.input, it.fromController) }
         singles.forEach { dispatchInputReleased(it.input, it.fromController) }
+        stylusController?.releaseAll()
     }
 
     override fun onMotionEvent(motionEvent: MotionEvent): Boolean {
         if (isControllerMotionEvent(motionEvent)) {
-            val slot2Handled = processSlot2AnalogFromMotionEvent(motionEvent)
+            var stylusHandled = false
+            var stylusStickAxisX = 0
+            var stylusStickAxisY = 0
+            stylusController?.let { stylus ->
+                if (stylus.enabled) {
+                    val (xAxis, yAxis) = stylusStickAxesFor(motionEvent.deviceId)
+                    stylusStickAxisX = xAxis
+                    stylusStickAxisY = yAxis
+                    stylus.setStick(motionEvent.getAxisValue(xAxis), motionEvent.getAxisValue(yAxis))
+                    stylusHandled = true
+                }
+            }
+            val slot2Handled = if (stylusHandled) false else processSlot2AnalogFromMotionEvent(motionEvent)
 
-            val deviceAxis = axisStates.filterKeys { it.deviceId == null || it.deviceId == motionEvent.deviceId }
+            val deviceAxis = axisStates.filterKeys {
+                (it.deviceId == null || it.deviceId == motionEvent.deviceId) &&
+                        !(stylusHandled && (it.axisCode == stylusStickAxisX || it.axisCode == stylusStickAxisY))
+            }
             deviceAxis.forEach {
                 val axis = it.key
                 val axisState = it.value
@@ -180,7 +225,7 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
                 }
                 axisState.value = clampedValue
             }
-            return slot2Handled || deviceAxis.isNotEmpty()
+            return slot2Handled || stylusHandled || deviceAxis.isNotEmpty()
         } else {
             return false
         }
@@ -194,6 +239,18 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
     }
 
     private fun dispatchInputPressed(input: Input, fromController: Boolean) {
+        when (input) {
+            Input.TOGGLE_STYLUS -> {
+                stylusController?.toggle()
+                onStylusToggled()
+                return
+            }
+            Input.STYLUS_TAP -> {
+                stylusController?.takeIf { it.enabled }?.tapPressed()
+                return
+            }
+            else -> Unit
+        }
         updateSlot2DigitalFallback(input, pressed = true, fromController = fromController)
         if (input.isSystemInput) {
             systemInputListener.onKeyPress(input)
@@ -203,12 +260,69 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
     }
 
     private fun dispatchInputReleased(input: Input, fromController: Boolean) {
+        when (input) {
+            Input.TOGGLE_STYLUS -> return
+            Input.STYLUS_TAP -> {
+                stylusController?.tapReleased()
+                return
+            }
+            else -> Unit
+        }
         updateSlot2DigitalFallback(input, pressed = false, fromController = fromController)
         if (input.isSystemInput) {
             systemInputListener.onKeyReleased(input)
         } else {
             frontendInputListener.onKeyReleased(input)
         }
+    }
+
+    private fun onStylusToggled() {
+        val stylus = stylusController ?: return
+        if (!stylus.enabled) {
+            return
+        }
+        val borrowedKeys = stylusBinding.effectiveToggleKeyCodes + stylusBinding.effectiveTapKeyCodes
+        val chordDevices = pressedChordKeys.filter { it.keyCode in borrowedKeys }.map { it.deviceId }.toSet()
+        chordDevices.forEach { deviceId ->
+            activeChords[deviceId]?.let { dispatchInputReleased(it.chord.input, it.fromController) }
+            activeChords.remove(deviceId)
+        }
+        chordSingles.filterKeys { it.keyCode in borrowedKeys }.forEach { (deviceKey, pressedInput) ->
+            dispatchInputReleased(pressedInput.input, pressedInput.fromController)
+            chordSingles.remove(deviceKey)
+        }
+        pressedChordKeys.removeIf { it.keyCode in borrowedKeys }
+        consumedChordKeys.removeIf { it.keyCode in borrowedKeys }
+        borrowedKeys.forEach { keyCode ->
+            controllerConfiguration.keyToInput(keyCode)
+                ?.takeIf { it != Input.TOGGLE_STYLUS && it != Input.STYLUS_TAP }
+                ?.let { dispatchInputReleased(it, fromController = true) }
+        }
+        axisStates.forEach { (axis, state) ->
+            if (axis.axisCode in STYLUS_STICK_AXES && state.active) {
+                controllerConfiguration.axisToInput(axis.axisCode, axis.direction)
+                    ?.let { dispatchInputReleased(it, fromController = true) }
+                state.active = false
+                state.value = 0f
+            }
+        }
+        slot2AnalogInput.clearPhysical()
+    }
+
+    private val stylusAxesByDevice = mutableMapOf<Int, Pair<Int, Int>>()
+
+    private fun stylusStickAxesFor(deviceId: Int): Pair<Int, Int> {
+        stylusAxesByDevice[deviceId]?.let { return it }
+        val ranges = InputDevice.getDevice(deviceId)?.motionRanges.orEmpty()
+        fun isBidirectionalStick(axisCode: Int) = ranges.any { it.getAxis() == axisCode && it.getMin() < 0f }
+        val axes = if (isBidirectionalStick(MotionEvent.AXIS_Z) && isBidirectionalStick(MotionEvent.AXIS_RZ)) {
+            MotionEvent.AXIS_Z to MotionEvent.AXIS_RZ
+        } else {
+            MotionEvent.AXIS_RX to MotionEvent.AXIS_RY
+        }
+        stylusAxesByDevice[deviceId] = axes
+        Log.d(TAG, "Stylus stick for device $deviceId: axis=${axes.first}/${axes.second}")
+        return axes
     }
 
     private fun updateSlot2DigitalFallback(input: Input, pressed: Boolean, fromController: Boolean) {

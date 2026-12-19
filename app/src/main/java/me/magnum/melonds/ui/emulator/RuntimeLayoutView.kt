@@ -6,14 +6,17 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.provider.Settings
 import android.util.AttributeSet
+import android.view.View
 import androidx.core.view.isGone
 import androidx.core.view.isVisible
 import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.domain.model.Input
+import me.magnum.melonds.domain.model.Point
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.ui.common.LayoutView
@@ -49,6 +52,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     private var slot2AnalogInput: Slot2AnalogInput? = null
     private var slot2AnalogHandler: Slot2AnalogInputHandler? = null
     private val virtualButtonInputs = mutableMapOf<LayoutComponent, SingleButtonInputHandler>()
+    private var stylusCursorView: View? = null
+    private var lastStylusCursor: Point? = null
+    private var stylusCursorVisible = false
+    private var stylusCursorSizePx = 0
 
     fun setSlot2AnalogInput(input: Slot2AnalogInput) {
         releaseVirtualButtonInputs()
@@ -199,6 +206,11 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
             getLayoutComponentView(LayoutComponent.HYBRID_SCREEN)?.view?.setOnTouchListener(HybridScreenTouchscreenInputHandler(it))
         }
         getLayoutComponentView(nonTouchScreenComponent)?.view?.setOnTouchListener(null)
+
+        if (stylusCursorVisible) {
+            ensureStylusCursorView()?.apply { visibility = VISIBLE }
+            lastStylusCursor?.let { positionStylusCursor(it) }
+        }
     }
 
     fun releaseVirtualButtonInputs() {
@@ -206,11 +218,75 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         virtualButtonInputs.values.forEach { it.release() }
     }
 
+    fun setStylusVisible(visible: Boolean) {
+        stylusCursorVisible = visible
+        if (!visible) {
+            stylusCursorView?.visibility = INVISIBLE
+            return
+        }
+        ensureStylusCursorView()?.apply { visibility = VISIBLE }
+        lastStylusCursor?.let { positionStylusCursor(it) }
+    }
+
+    fun setStylusCursor(cursor: Point) {
+        lastStylusCursor = cursor
+        if (!stylusCursorVisible) {
+            return
+        }
+        ensureStylusCursorView()?.let { positionStylusCursor(cursor) }
+    }
+
+    private fun ensureStylusCursorView(): View? {
+        stylusCursorView?.let { return it }
+        val density = resources.displayMetrics.density
+        stylusCursorSizePx = (12f * density).toInt()
+        val cursorView = View(context).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#E6FF4040"))
+                setStroke((1.5f * density).toInt(), Color.WHITE)
+            }
+            visibility = if (stylusCursorVisible) VISIBLE else INVISIBLE
+        }
+        stylusCursorView = cursorView
+        addView(cursorView, LayoutParams(stylusCursorSizePx, stylusCursorSizePx))
+        return cursorView
+    }
+
+    private fun positionStylusCursor(cursor: Point) {
+        val cursorView = stylusCursorView ?: return
+        val touchScreenComponent = if (screenSwap.isSwapped) {
+            LayoutComponent.TOP_SCREEN
+        } else {
+            LayoutComponent.BOTTOM_SCREEN
+        }
+        var touchView = getLayoutComponentView(touchScreenComponent)?.view
+        val hybrid = touchView == null
+        if (hybrid) {
+            touchView = getLayoutComponentView(LayoutComponent.HYBRID_SCREEN)?.view
+        }
+        touchView ?: return
+        if (touchView.width == 0 || touchView.height == 0) {
+            touchView.post {
+                if (touchView.width > 0 && touchView.height > 0 && stylusCursorView === cursorView) {
+                    positionStylusCursor(cursor)
+                }
+            }
+            return
+        }
+        // On the hybrid panel the stylus area is the bottom half, as in HybridScreenTouchscreenInputHandler
+        val areaTop = if (hybrid) touchView.y + touchView.height / 2f else touchView.y
+        val areaHeight = if (hybrid) touchView.height / 2f else touchView.height.toFloat()
+        cursorView.x = touchView.x + (cursor.x / 255f) * touchView.width - stylusCursorSizePx / 2f
+        cursorView.y = areaTop + (cursor.y / 191f) * areaHeight - stylusCursorSizePx / 2f
+    }
+
     override fun destroyLayout() {
         foldTransition?.cancel()
         releaseVirtualButtonInputs()
         virtualButtonInputs.clear()
         slot2AnalogHandler = null
+        stylusCursorView = null
         super.destroyLayout()
     }
 

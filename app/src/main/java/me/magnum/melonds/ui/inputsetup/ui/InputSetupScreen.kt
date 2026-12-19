@@ -518,6 +518,8 @@ private fun getInputName(input: Input): String? {
         Input.CYCLE_LAYOUT -> R.string.input_cycle_layout
         Input.EXIT_GAME -> R.string.input_exit_game
         Input.SCREENSHOT -> R.string.input_screenshot
+        Input.TOGGLE_STYLUS -> R.string.input_toggle_stylus
+        Input.STYLUS_TAP -> R.string.input_stylus_tap
         else -> return null
     }
 

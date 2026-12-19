@@ -17,6 +17,7 @@ import android.os.Handler
 import android.text.InputType
 import android.util.SparseIntArray
 import android.util.TypedValue
+import android.view.Choreographer
 import android.view.Display
 import android.view.Gravity
 import android.view.KeyEvent
@@ -127,6 +128,7 @@ import me.magnum.melonds.ui.emulator.input.EmulatorRumbleManager
 import me.magnum.melonds.ui.emulator.input.FrontendInputHandler
 import me.magnum.melonds.ui.emulator.input.INativeInputListener
 import me.magnum.melonds.ui.emulator.input.InputProcessor
+import me.magnum.melonds.ui.emulator.input.StylusController
 import me.magnum.melonds.ui.emulator.input.Slot2AnalogInput
 import me.magnum.melonds.ui.emulator.input.MelonTouchHandler
 import me.magnum.melonds.ui.emulator.model.EmulatorOverlay
@@ -280,6 +282,7 @@ open class EmulatorActivity : AppCompatActivity() {
     private lateinit var choreographerFrameRenderer: ChoreographerFrameRenderer
     private lateinit var mainScreenRenderer: DSRenderer
     private lateinit var melonTouchHandler: MelonTouchHandler
+    private var stylusController: StylusController? = null
     private lateinit var nativeInputListener: INativeInputListener
     private val slot2AnalogInput = Slot2AnalogInput(MelonEmulator::setSlot2AnalogInput)
     private var currentRuntimeRendererConfiguration: RuntimeRendererConfiguration? = null
@@ -1777,6 +1780,7 @@ open class EmulatorActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        restartStylusFrameLoopIfEnabled()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             window.decorView.viewTreeObserver.addOnGlobalFocusChangeListener(joystickFocusListener)
             updateJoystickDispatch(resumed = true)
@@ -2389,7 +2393,48 @@ open class EmulatorActivity : AppCompatActivity() {
 
     private fun setupInputHandling(controllerConfiguration: ControllerConfiguration) {
         releaseVirtualButtonInputs()
-        nativeInputListener = InputProcessor(controllerConfiguration, melonTouchHandler, frontendInputHandler, slot2AnalogInput)
+        stylusController?.releaseAll()
+        binding.viewLayoutControls.setStylusVisible(false)
+        val stylus = StylusController(melonTouchHandler) { MelonEmulator.onScreenRelease() }
+        stylus.onCursorMoved = { binding.viewLayoutControls.setStylusCursor(it) }
+        stylus.onEnabledChanged = { enabled ->
+            binding.viewLayoutControls.setStylusVisible(enabled)
+            if (enabled) {
+                stylus.resetCursor()
+            }
+            restartStylusFrameLoopIfEnabled()
+        }
+        stylusController = stylus
+        nativeInputListener = InputProcessor(controllerConfiguration, melonTouchHandler, frontendInputHandler, slot2AnalogInput, stylus)
+    }
+
+    private val stylusFrameCallback = object : Choreographer.FrameCallback {
+        private var lastFrameNanos = 0L
+
+        override fun doFrame(frameTimeNanos: Long) {
+            val stylus = stylusController ?: return
+            if (!stylus.enabled || isFinishing || isDestroyed ||
+                !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            ) {
+                lastFrameNanos = 0L
+                return
+            }
+            if (activeOverlays.hasActiveOverlays()) {
+                stylus.releaseAll()
+            } else if (lastFrameNanos != 0L) {
+                val deltaMillis = ((frameTimeNanos - lastFrameNanos) / 1_000_000f).coerceAtMost(100f)
+                stylus.tick(deltaMillis)
+            }
+            lastFrameNanos = frameTimeNanos
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+
+    private fun restartStylusFrameLoopIfEnabled() {
+        Choreographer.getInstance().removeFrameCallback(stylusFrameCallback)
+        if (stylusController?.enabled == true) {
+            Choreographer.getInstance().postFrameCallback(stylusFrameCallback)
+        }
     }
 
     private fun handleBackPressed() {
@@ -4249,6 +4294,7 @@ open class EmulatorActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        Choreographer.getInstance().removeFrameCallback(stylusFrameCallback)
         releaseEmulatorUiResources()
     }
 }

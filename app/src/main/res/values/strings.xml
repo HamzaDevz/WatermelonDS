@@ -1166,6 +1166,8 @@
     <string name="emulated_clock_reset">Use device time</string>
     <string name="emulated_clock_hardcore">Hardcore mode uses the device time.</string>
     <string name="input_cycle_layout">Cycle layout</string>
+    <string name="input_toggle_stylus">Toggle stylus</string>
+    <string name="input_stylus_tap">Stylus tap</string>
     <string name="input_exit_game">Exit game</string>
     <string name="cycle_layouts">Layouts for cycling</string>
     <string name="cycle_layouts_summary">Choose the layouts used by the Cycle layout shortcut, in library order. No selection disables cycling.</string>

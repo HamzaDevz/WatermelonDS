@@ -236,6 +236,21 @@ class StylusWalkTest {
     }
 
     @Test
+    fun `pressing the pen right after the walk stops still waits for the pen up gap`() {
+        startWalking(1f, 0f)
+        controller.setWalkStick(0f, 0f)
+        controller.tick(frame)
+        listener.events.clear()
+        controller.tapPressed()
+        assertTrue(listener.events.isEmpty())
+        controller.tick(gap / 2f)
+        assertEquals(0, presses())
+        controller.tick(gap / 2f)
+        assertEquals("press:${Input.TOUCHSCREEN}", listener.events.first())
+        assertEquals("touch:$centerX,$centerY", listener.events[1])
+    }
+
+    @Test
     fun `disabling the stylus lifts the walk and forgets the walk stick`() {
         startWalking(1f, 0f)
         controller.toggle()

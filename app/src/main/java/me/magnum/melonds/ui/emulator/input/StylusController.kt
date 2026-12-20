@@ -144,10 +144,12 @@ class StylusController(
         if (!enabled || tapState != TapState.NONE) {
             return
         }
-        if (walkActive) {
+        if (walkActive || elapsedSinceRelease < WALK_PEN_UP_MS) {
             tapEndRequested = false
             tapState = TapState.PENDING
-            finishWalk()
+            if (walkActive) {
+                finishWalk()
+            }
             return
         }
         startTap(minHoldMillis = 0f)

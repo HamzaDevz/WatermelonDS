@@ -22,6 +22,10 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
             MotionEvent.AXIS_RX,
             MotionEvent.AXIS_RY,
         )
+        private val WALK_STICK_AXES = setOf(
+            MotionEvent.AXIS_X,
+            MotionEvent.AXIS_Y,
+        )
         private val slot2XAxisFallbackCodes = intArrayOf(
             MotionEvent.AXIS_X,
             MotionEvent.AXIS_HAT_X,
@@ -193,6 +197,10 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
                     stylusStickAxisX = xAxis
                     stylusStickAxisY = yAxis
                     stylus.setStick(motionEvent.getAxisValue(xAxis), motionEvent.getAxisValue(yAxis))
+                    stylus.setWalkStick(
+                        motionEvent.getAxisValue(MotionEvent.AXIS_X),
+                        motionEvent.getAxisValue(MotionEvent.AXIS_Y),
+                    )
                     stylusHandled = true
                 }
             }
@@ -200,7 +208,10 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
 
             val deviceAxis = axisStates.filterKeys {
                 (it.deviceId == null || it.deviceId == motionEvent.deviceId) &&
-                        !(stylusHandled && (it.axisCode == stylusStickAxisX || it.axisCode == stylusStickAxisY))
+                        !(stylusHandled && (
+                                it.axisCode == stylusStickAxisX || it.axisCode == stylusStickAxisY ||
+                                        it.axisCode in WALK_STICK_AXES
+                                ))
             }
             deviceAxis.forEach {
                 val axis = it.key
@@ -299,7 +310,7 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
                 ?.let { dispatchInputReleased(it, fromController = true) }
         }
         axisStates.forEach { (axis, state) ->
-            if (axis.axisCode in STYLUS_STICK_AXES && state.active) {
+            if ((axis.axisCode in STYLUS_STICK_AXES || axis.axisCode in WALK_STICK_AXES) && state.active) {
                 controllerConfiguration.axisToInput(axis.axisCode, axis.direction)
                     ?.let { dispatchInputReleased(it, fromController = true) }
                 state.active = false

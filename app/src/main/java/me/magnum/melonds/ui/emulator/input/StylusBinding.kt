@@ -14,7 +14,7 @@ class StylusBinding(
     private val controllerConfiguration: ControllerConfiguration,
     private val stylusAvailable: Boolean,
 ) {
-    // A cleared stylus binding falls back to its default key (L3/X): "none" in the mapping screen
+    // A cleared stylus binding falls back to its default key (R3/X): "none" in the mapping screen
     // cannot mean "no stylus", the stylus itself is only toggled off by toggling it off.
     // An explicit stylus binding also wins over another input's combo using the same key: the
     // stylus intercept runs before chord processing, so such a combo stops working.

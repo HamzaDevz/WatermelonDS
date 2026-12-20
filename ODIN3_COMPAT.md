@@ -29,7 +29,7 @@ Labo commun `odin3-lab` (VM ARM64 pages 4 Ko + profil Vulkan de l'Adreno 830) po
 | Super Mario 64 DS (Europe) | 🟠 | intro | OpenGL 8x : 60,0 fps, 0,1 % lentes ; Vulkan 8x : 60,0 fps, 0 % ; Vulkan 16x : 59,1 fps, 0,4 %, à-coup de 125 ms ; officiel : 60,0 fps, 0,2 % | son actif | 2026-12-12 | 917021a8 |
 | Phoenix Wright : Ace Attorney : Trials and Tribulations (E) | 🟠 | écran-titre | lancé par ES-DE (URI SAF du dossier ROMs/nds), OpenGL 8x | Select+Start (manette Odin et manette Xbox) ramène ES-DE, état auto `.ml0` écrit à côté de la ROM et repris à la relance ; Select seul et Start seul restent en jeu ; .sav lue à côté de la ROM | 2026-12-12 | b54eb4d3 |
 | The Legend of Zelda : Phantom Hourglass | 🔵 | création de fichier et saisie du nom (clavier tactile), tout au stylet manette | stylet manette vérifié sur la console (pastille visible, stick droit fluide, tap stylet qui passe les écrans tactiles) ; performance non mesurée | jeu 100 % tactile rendu jouable à la manette par le mode stylet (R3 bascule, stick droit = curseur, X = plume, glisser = tracé) ; saisie annulée avant l'intro, aucune sauvegarde créée ; Select+Start ferme proprement vers ES-DE | 2026-12-20 | odin3-stylus e7332c07 |
-| The Legend of Zelda : Spirit Tracks | ⚪ | jamais lancé | — | dump de 94 232 764 octets, taille non standard pour une ROM DS : à vérifier (troncature ou format non DS) avant tout test | 2026-12-20 | — |
+| The Legend of Zelda : Spirit Tracks | ⚪ | jamais lancé | — | dump sain : taille déclarée dans l'en-tête NDS (0x059de0bc) égale à la taille du fichier, nom et éditeur lisibles ; puissance de deux non requise — à lancer | 2026-12-20 | — |
 
 ## Stylet manette (jeux 100 % tactile : les Zelda DS et consorts)
 

@@ -147,6 +147,7 @@ import me.magnum.melonds.impl.retroachievements.offline.OfflineUnlockMode
 import me.magnum.melonds.impl.retroachievements.offline.OfflineUnlockType
 import me.magnum.melonds.impl.retroachievements.offline.HardcoreOfflineLossTracker
 import me.magnum.melonds.ui.emulator.component.HardcoreSubmissionQueue
+import me.magnum.melonds.ui.emulator.input.StylusGames
 import me.magnum.melonds.ui.emulator.component.AchievementSubmissionOwnership
 import me.magnum.melonds.ui.emulator.component.LeaderboardAttemptCoordinator
 import me.magnum.melonds.ui.emulator.component.LeaderboardAttemptKey
@@ -451,6 +452,9 @@ class EmulatorViewModel @Inject constructor(
     val runtimeLayout = _runtimeLayout.asStateFlow()
 
     private val activeRomConfig = MutableStateFlow<Rom?>(null)
+
+    private val _stylusModeOnLaunch = MutableStateFlow(false)
+    val stylusModeOnLaunch = _stylusModeOnLaunch.asStateFlow()
 
     val controllerConfiguration = combine(
         settingsRepository.observeControllerConfiguration(),
@@ -881,7 +885,10 @@ class EmulatorViewModel @Inject constructor(
                 )
             }
 
-            val cheats = getRomInfo(rom)?.let { getRomEnabledCheats(it) } ?: emptyList()
+            val romInfo = getRomInfo(rom)
+            _stylusModeOnLaunch.value = StylusGames.startsInStylusMode(romInfo?.gameCode, rom.fileName)
+            Log.i("OdinStylus", "stylus on launch=${_stylusModeOnLaunch.value} (${romInfo?.gameCode})")
+            val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
             confirmRetroArchShaderCompile(rom.config)
             val result = emulatorManager.loadRom(rom, cheats, saveDirectory)
             when (result) {

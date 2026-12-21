@@ -933,6 +933,16 @@ open class EmulatorActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.stylusModeOnLaunch.collect { wanted ->
+                    val stylus = stylusController ?: return@collect
+                    if (stylus.enabled != wanted) {
+                        stylus.toggle()
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 connectedControllerManager.managedControllers.collect {
                     slot2AnalogInput.clearPhysical()
                     if (::nativeInputListener.isInitialized) nativeInputListener.releaseChordInputs()
@@ -2406,6 +2416,9 @@ open class EmulatorActivity : AppCompatActivity() {
         }
         stylusController = stylus
         nativeInputListener = InputProcessor(controllerConfiguration, melonTouchHandler, frontendInputHandler, slot2AnalogInput, stylus)
+        if (viewModel.stylusModeOnLaunch.value) {
+            stylus.toggle()
+        }
     }
 
     private val stylusFrameCallback = object : Choreographer.FrameCallback {

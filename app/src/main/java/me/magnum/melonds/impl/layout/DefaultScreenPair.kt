@@ -26,11 +26,13 @@ internal fun defaultScreenPair(bounds: Rect, orientation: Orientation, gapPx: In
         Orientation.LANDSCAPE -> {
             val gap = gapPx.coerceIn(0, (bounds.width - 4).coerceAtLeast(0))
             val availableWidth = bounds.width - gap
-            var width = (availableWidth * 0.66f).roundToInt()
-            var height = (width / consoleAspectRatio).toInt()
-            if (height > bounds.height) {
-                height = bounds.height
-                width = (height * consoleAspectRatio).toInt()
+            // main screen takes the full height; the small one keeps at least a quarter of the width
+            val mainMaxWidth = (availableWidth * 0.75f).roundToInt()
+            var height = bounds.height
+            var width = (height * consoleAspectRatio).toInt()
+            if (width > mainMaxWidth) {
+                width = mainMaxWidth
+                height = (width / consoleAspectRatio).toInt()
             }
             top = Rect(bounds.x, bounds.y, width, height)
             val remainingWidth = availableWidth - width

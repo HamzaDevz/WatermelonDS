@@ -111,9 +111,11 @@ class InputProcessor(private val controllerConfiguration: ControllerConfiguratio
             || keyEvent.device?.supportsSource(InputDevice.SOURCE_GAMEPAD) == true
 
         processChordKeyEvent(keyEvent, fromController)?.let { return it }
-        val input = controllerConfiguration.keyToInput(keyEvent.keyCode) ?: return false
+        val input = controllerConfiguration.keyToInput(keyEvent.keyCode)
+            ?: SwapScreensBinding.fallbackInput(controllerConfiguration, keyEvent.keyCode)
+            ?: return false
         if (keyEvent.action == KeyEvent.ACTION_DOWN && keyEvent.repeatCount > 0
-            && (input == Input.CYCLE_LAYOUT || input == Input.EXIT_GAME)
+            && (input == Input.CYCLE_LAYOUT || input == Input.EXIT_GAME || input == Input.SWAP_SCREENS)
         ) {
             return true
         }

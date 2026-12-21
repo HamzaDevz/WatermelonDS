@@ -456,6 +456,9 @@ class EmulatorViewModel @Inject constructor(
     private val _stylusModeOnLaunch = MutableStateFlow(false)
     val stylusModeOnLaunch = _stylusModeOnLaunch.asStateFlow()
 
+    private val _bottomScreenMainOnLaunch = MutableStateFlow(false)
+    val bottomScreenMainOnLaunch = _bottomScreenMainOnLaunch.asStateFlow()
+
     val controllerConfiguration = combine(
         settingsRepository.observeControllerConfiguration(),
         activeRomConfig,
@@ -887,7 +890,8 @@ class EmulatorViewModel @Inject constructor(
 
             val romInfo = getRomInfo(rom)
             _stylusModeOnLaunch.value = StylusGames.startsInStylusMode(romInfo?.gameCode, rom.fileName)
-            Log.i("OdinStylus", "stylus on launch=${_stylusModeOnLaunch.value} (${romInfo?.gameCode})")
+            _bottomScreenMainOnLaunch.value = StylusGames.bottomScreenIsMain(romInfo?.gameCode)
+            Log.i("OdinStylus", "stylus on launch=${_stylusModeOnLaunch.value} bottom main=${_bottomScreenMainOnLaunch.value} (${romInfo?.gameCode})")
             val cheats = romInfo?.let { getRomEnabledCheats(it) } ?: emptyList()
             confirmRetroArchShaderCompile(rom.config)
             val result = emulatorManager.loadRom(rom, cheats, saveDirectory)

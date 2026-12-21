@@ -29,6 +29,12 @@ class DefaultScreenPairTest {
     }
 
     @Test
+    fun `a 16 by 9 landscape screen gives the main screen the full height`() {
+        val pair = defaultScreenPair(Rect(0, 0, 1920, 1080), Orientation.LANDSCAPE, 0)
+        assertEquals(listOf(Rect(0, 0, 1440, 1080), Rect(1440, 0, 480, 360)), pair.map { it.rect })
+    }
+
+    @Test
     fun allChoicesUseInnerEdgesAndKeepBothScreensWithinSafeArea() {
         assertEquals(listOf(0, 8, 16, 24), ScreenGap.entries.map { it.dp })
         for (gap in ScreenGap.entries) {

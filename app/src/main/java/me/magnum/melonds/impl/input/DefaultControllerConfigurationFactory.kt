@@ -25,6 +25,7 @@ class DefaultControllerConfigurationFactory : ControllerConfigurationFactory {
             InputConfig(Input.PAUSE, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_MODE)),
             InputConfig(Input.TOGGLE_STYLUS, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_THUMBR)),
             InputConfig(Input.STYLUS_TAP, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_X)),
+            InputConfig(Input.SWAP_SCREENS, InputConfig.Assignment.Key(null, KeyEvent.KEYCODE_BUTTON_THUMBL)),
         )
 
         return ControllerConfiguration(inputList)

@@ -14,10 +14,14 @@ object StylusGames {
     // ROMs patched for button controls carry this tag in their file name: the stylus would steal X and the left stick
     private const val BUTTON_PATCH_TAG = "(MANETTE)"
 
+    // touch-only games play on the bottom screen: it gets the big slot, button-patched ROMs included
+    fun bottomScreenIsMain(gameCode: String?): Boolean =
+        gameCode != null && gameCode.length >= 3 && gameCode.substring(0, 3).uppercase() in TOUCH_ONLY_PREFIXES
+
     fun startsInStylusMode(gameCode: String?, fileName: String? = null): Boolean {
         if (fileName != null && fileName.contains(BUTTON_PATCH_TAG, ignoreCase = true)) {
             return false
         }
-        return gameCode != null && gameCode.length >= 3 && gameCode.substring(0, 3).uppercase() in TOUCH_ONLY_PREFIXES
+        return bottomScreenIsMain(gameCode)
     }
 }

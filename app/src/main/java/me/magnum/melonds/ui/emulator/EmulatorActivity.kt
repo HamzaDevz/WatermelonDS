@@ -943,6 +943,15 @@ open class EmulatorActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.bottomScreenMainOnLaunch.collect { wanted ->
+                    if (wanted && !binding.viewLayoutControls.areScreensSwapped()) {
+                        swapScreen()
+                    }
+                }
+            }
+        }
+        lifecycleScope.launch {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 connectedControllerManager.managedControllers.collect {
                     slot2AnalogInput.clearPhysical()
                     if (::nativeInputListener.isInitialized) nativeInputListener.releaseChordInputs()

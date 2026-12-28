@@ -14,6 +14,8 @@ import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
+import android.os.Looper
+import android.os.Process
 import android.text.InputType
 import android.util.SparseIntArray
 import android.util.TypedValue
@@ -176,6 +178,8 @@ import kotlin.math.max
 @AndroidEntryPoint
 open class EmulatorActivity : AppCompatActivity() {
     companion object {
+        private var runningActivity: EmulatorActivity? = null
+
         const val KEY_ROM = "rom"
         const val KEY_PATH = "PATH"
         const val KEY_URI = "uri"
@@ -565,6 +569,7 @@ open class EmulatorActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runningActivity = this
         handler = Handler(mainLooper)
         externalDisplayMode = settingsRepository.getExternalDisplayMode()
         lifecycleOwnerProvider.setCurrentLifecycleOwner(this)
@@ -2356,7 +2361,11 @@ open class EmulatorActivity : AppCompatActivity() {
         isClosingEmulator = true
         releaseEmulatorUiResources()
         val player = PhantomPlayer.current
-        if (player == null) finish() else player.notify(PhantomPlayer.CLOSE)
+        when {
+            player != null -> player.notify(PhantomPlayer.CLOSE)
+            exitingToFrontend -> finishAffinity()
+            else -> finish()
+        }
     }
 
     private fun releaseEmulatorUiResources() {
@@ -4318,6 +4327,14 @@ open class EmulatorActivity : AppCompatActivity() {
         super.onDestroy()
         Choreographer.getInstance().removeFrameCallback(stylusFrameCallback)
         releaseEmulatorUiResources()
+        if (runningActivity === this) runningActivity = null
+        // odin3: Android keeps the process, and its memory, once the activity is gone. The state and the save are
+        // written before the activity closes. A game launched meanwhile runs in this process: keep it then.
+        if (exitingToFrontend && isFinishing && PhantomPlayer.current == null) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                if (runningActivity == null) Process.killProcess(Process.myPid())
+            }, 500)
+        }
     }
 }
 

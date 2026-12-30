@@ -55,8 +55,10 @@ class RomsPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
             true
         }
         clearRomCachePreference.setOnPreferenceClickListener {
-            if (!viewModel.clearRomCache()) {
-                Toast.makeText(requireContext(), R.string.error_clear_rom_cache, Toast.LENGTH_LONG).show()
+            viewLifecycleOwner.lifecycleScope.launch {
+                if (!viewModel.clearRomCache()) {
+                    Toast.makeText(requireContext(), R.string.error_clear_rom_cache, Toast.LENGTH_LONG).show()
+                }
             }
             true
         }
@@ -96,10 +98,15 @@ class RomsPreferencesFragment : BasePreferenceFragment(), PreferenceFragmentTitl
             .setTitle(R.string.settings_mirror_detected_title)
             .setMessage(R.string.settings_mirror_detected_message)
             .setPositiveButton(R.string.settings_mirror_restore) { _, _ ->
-                settingsBackupManager.rememberMirrorFallback(uri)
-                settingsBackupManager.restoreMirrorFrom(uri)
-                persistDirectory()
-                settingsBackupManager.requestMirrorWrite()
+                viewLifecycleOwner.lifecycleScope.launch {
+                    if (!settingsBackupManager.restoreMirrorFrom(uri)) {
+                        Toast.makeText(requireContext(), R.string.settings_restore_error, Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+                    settingsBackupManager.rememberMirrorFallback(uri)
+                    persistDirectory()
+                    settingsBackupManager.requestMirrorWrite()
+                }
             }
             .setNegativeButton(R.string.settings_mirror_ignore) { _, _ ->
                 settingsBackupManager.rememberMirrorFallback(uri)

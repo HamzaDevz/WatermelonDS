@@ -1097,7 +1097,7 @@
     <string name="rom_ndz_unsupported_base_patch">此 .ndz 是基于原始 ROM 的补丁（.delta.ndz），目前尚不支持。</string>
     <string name="rom_ndz_unsupported_pair">此 .ndz 容器包含多个 ROM，目前尚不支持。</string>
     <string name="rom_ndz_unsupported_corrupt">.ndz 文件已损坏或不完整。</string>
-    <string name="rom_7z_memory_limit">7z 字典大小为 %1$d MB，此设备最多支持 %2$d MB。请使用较小的字典重新压缩，或解压 ROM。</string>
+    <string name="rom_7z_memory_limit">此 7z 需要约 %1$d MB 内存，当前限制为 %2$d MB。请解压 .nds 文件，或使用较小的字典重新压缩。</string>
     <string name="frameskip_mode">跳帧</string>
     <string name="frameskip_mode_summary">%s。仅适用于 Vulkan 渲染器。游戏在两个屏幕之间交替渲染 3D 画面时，实际显示帧率会更低。</string>
     <string name="frameskip_manual_value">跳过的帧数</string>
@@ -1172,4 +1172,15 @@
     <string name="video_vulkan_driver_import_other_gpu">请安装适用于当前 GPU 的 Vulkan 驱动 ZIP。如果无法打开驱动，模拟器将使用系统驱动。</string>
     <string name="hint_search_cheats">搜索金手指</string>
     <string name="no_cheats_found_from_search">没有匹配的金手指</string>
+    <string name="foldable_layout_title">折叠屏布局</string>
+    <string name="foldable_layout_summary">在折叠屏中排列两个 DS 屏幕。第一区域位于上方或左侧。</string>
+    <string name="foldable_layout_first_top">第一区域：上屏</string>
+    <string name="foldable_layout_first_bottom">第一区域：下屏</string>
+    <string name="foldable_layout_first_region">第一区域</string>
+    <string name="foldable_layout_second_region">第二区域</string>
+    <string name="foldable_layout_alignment_summary">第一：%1$s • 第二：%2$s</string>
+    <string name="foldable_layout_alignment_defaults">默认 — 第一：%1$s • 第二：%2$s</string>
+    <string name="screens_settings_title">屏幕</string>
+    <string name="screens_settings_summary">布局、显示和视频设置</string>
+    <string name="screens_appearance_title">外观</string>
 </resources>

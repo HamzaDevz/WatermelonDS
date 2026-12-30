@@ -17,6 +17,8 @@ import dagger.hilt.android.AndroidEntryPoint
 import me.magnum.melonds.common.vibration.TouchVibrator
 import me.magnum.melonds.domain.model.Input
 import me.magnum.melonds.domain.model.Point
+import me.magnum.melonds.domain.model.Rect
+import me.magnum.melonds.domain.model.layout.UILayout
 import me.magnum.melonds.domain.model.input.SoftInputBehaviour
 import me.magnum.melonds.domain.model.layout.LayoutComponent
 import me.magnum.melonds.ui.common.LayoutView
@@ -43,6 +45,7 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
     lateinit var touchVibrator: TouchVibrator
 
     private var currentRuntimeLayout: RuntimeInputLayoutConfiguration? = null
+    private var currentLayoutTarget = LayoutTarget.MAIN_SCREEN
     private var frontendInputHandler: IInputListener? = null
     private var systemInputHandler: IInputListener? = null
     private var isSoftInputVisible = true
@@ -86,6 +89,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     fun swapScreens() {
         screenSwap.toggle()
+        for (kind in listOf(LayoutComponent.TOP_SCREEN, LayoutComponent.BOTTOM_SCREEN)) {
+            val rect = getPresetRect(kind) ?: continue
+            getLayoutComponentView(kind)?.setPositionAndSize(Point(rect.x, rect.y), rect.width, rect.height)
+        }
         updateScreenInputs()
     }
 
@@ -100,9 +107,10 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
 
     fun instantiateLayout(runtimeLayout: RuntimeInputLayoutConfiguration, layoutTarget: LayoutTarget) {
         val previousLayout = currentRuntimeLayout
-        screenSwap.setFoldPreset(runtimeLayout.foldPreset)
+        screenSwap.setFoldPreset(runtimeLayout.foldPreset, runtimeLayout.foldableSelection)
         currentRuntimeLayout = runtimeLayout
-        instantiateLayout(runtimeLayout.layout, layoutTarget)
+        currentLayoutTarget = layoutTarget
+        instantiateLayout(getActiveSinglePanelLayout() ?: runtimeLayout.layout, layoutTarget)
         updateInputs()
         updateVisibility()
         setLayoutComponentToggleState(LayoutComponent.BUTTON_TOGGLE_SOFT_INPUT, isSoftInputVisible)
@@ -111,6 +119,16 @@ class RuntimeLayoutView(context: Context, attrs: AttributeSet? = null) : LayoutV
         ) {
             revealFoldLayout()
         }
+    }
+
+    internal fun getPresetRect(kind: LayoutComponent): Rect? =
+        getActiveSinglePanelLayout()?.mainScreenLayout?.components?.firstOrNull { it.component == kind }?.rect
+
+    private fun getActiveSinglePanelLayout(): UILayout? {
+        if (currentLayoutTarget != LayoutTarget.MAIN_SCREEN) return null
+        val runtime = currentRuntimeLayout ?: return null
+        val swappedLayout = runtime.swappedSinglePanelLayout ?: return null
+        return if (screenSwap.isSwapped) swappedLayout else runtime.layout
     }
 
     private fun revealFoldLayout() {

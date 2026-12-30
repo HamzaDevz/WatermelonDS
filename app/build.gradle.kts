@@ -1,5 +1,6 @@
 import com.android.build.gradle.internal.cxx.configure.gradleLocalProperties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
@@ -335,37 +336,23 @@ fun runBuildCommand(command: List<String>, workingDir: File? = null) {
 }
 
 fun resolveAndroidNdkHome(): File {
-    val explicitNdkHome = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT")
-        .mapNotNull { System.getenv(it)?.takeIf(String::isNotBlank) }
-        .firstOrNull()
-    if (explicitNdkHome != null) {
-        val ndkHome = file(explicitNdkHome)
-        check(ndkHome.isDirectory) { "Android NDK not found at ${ndkHome.absolutePath}" }
-        return ndkHome
-    }
-
+    val version = AppConfig.ndkVersion
     val localProperties = gradleLocalProperties(rootDir, providers)
-    (localProperties["ndk.dir"] as? String)?.takeIf(String::isNotBlank)?.let {
-        val ndkHome = file(it)
-        check(ndkHome.isDirectory) { "Android NDK not found at ${ndkHome.absolutePath}" }
-        return ndkHome
+    val explicitPath = listOf("ANDROID_NDK_HOME", "ANDROID_NDK_ROOT")
+        .firstNotNullOfOrNull { System.getenv(it)?.takeIf(String::isNotBlank) }
+        ?: (localProperties["ndk.dir"] as? String)?.takeIf(String::isNotBlank)
+    val ndkHome = explicitPath?.let { file(it) } ?: run {
+        val sdkHome = System.getenv("ANDROID_HOME")?.takeIf(String::isNotBlank)
+            ?: System.getenv("ANDROID_SDK_ROOT")?.takeIf(String::isNotBlank)
+            ?: (localProperties["sdk.dir"] as? String)?.takeIf(String::isNotBlank)
+            ?: error("Android SDK not found. Set ANDROID_HOME or sdk.dir.")
+        file(sdkHome).resolve("ndk").resolve(version)
     }
-
-    val androidHome = System.getenv("ANDROID_HOME")
-        ?: System.getenv("ANDROID_SDK_ROOT")
-        ?: localProperties["sdk.dir"] as? String
-    if (!androidHome.isNullOrBlank()) {
-        val ndkHome = file(androidHome).resolve("ndk")
-            .listFiles()
-            ?.filter(File::isDirectory)
-            ?.sortedBy(File::getName)
-            ?.lastOrNull()
-        if (ndkHome != null) {
-            return ndkHome
-        }
-    }
-
-    error("Android NDK not found. Set ANDROID_NDK_HOME or ANDROID_NDK_ROOT.")
+    val metadata = ndkHome.resolve("source.properties")
+    check(metadata.isFile) { "Android NDK $version not found at ${ndkHome.absolutePath}" }
+    val revision = Properties().apply { metadata.inputStream().use { load(it) } }.getProperty("Pkg.Revision")
+    check(revision == version) { "Expected Android NDK $version at ${ndkHome.absolutePath}, found $revision" }
+    return ndkHome
 }
 
 fun androidNdkHostTag(): String {
@@ -571,7 +558,38 @@ kotlin {
     }
 }
 
+val commonsCompressInput by configurations.creating {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+val commonsCompressCompile by configurations.creating {
+    isCanBeConsumed = false
+    extendsFrom(commonsCompressInput)
+}
+val compileSevenZFile = tasks.register<JavaCompile>("compileSevenZFile") {
+    source(fileTree("third-party/commons-compress/src"))
+    classpath = commonsCompressCompile
+    destinationDirectory.set(layout.buildDirectory.dir("classes/sevenz"))
+    options.release.set(8)
+    javaCompiler.set(javaToolchains.compilerFor { languageVersion.set(JavaLanguageVersion.of(21)) })
+}
+val commonsCompressWithSevenZ = tasks.register<Jar>("commonsCompressWithSevenZ") {
+    archiveFileName.set("commons-compress-with-sevenz.jar")
+    destinationDirectory.set(layout.buildDirectory.dir("generated/sevenz"))
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    from({ zipTree(commonsCompressInput.singleFile) }) {
+        exclude("org/apache/commons/compress/archivers/sevenz/SevenZFile*.class")
+    }
+    from(compileSevenZFile.flatMap { it.destinationDirectory })
+}
+
 dependencies {
+    add(commonsCompressInput.name, libs.commons.compress)
+    add(commonsCompressCompile.name, libs.xz)
+    add(commonsCompressCompile.name, "commons-io:commons-io:2.16.1")
+    add(commonsCompressCompile.name, "org.apache.commons:commons-lang3:3.16.0")
+
     val gitHubImplementation by configurations
 
     implementation(projects.masterswitch)
@@ -625,7 +643,10 @@ dependencies {
     implementation(libs.markwon)
     implementation(libs.markwon.imagepicasso)
     implementation(libs.markwon.linkify)
-    implementation(libs.commons.compress)
+    implementation(files(commonsCompressWithSevenZ.flatMap { it.archiveFile }))
+    implementation("commons-codec:commons-codec:1.17.1")
+    implementation("commons-io:commons-io:2.16.1")
+    implementation("org.apache.commons:commons-lang3:3.16.0")
     implementation(libs.xz)
 
     gitHubImplementation(libs.retrofit)

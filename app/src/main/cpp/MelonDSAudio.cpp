@@ -684,7 +684,7 @@ namespace MelonDSAndroid
     {
         std::lock_guard<std::mutex> bufferLock(micBufferMutex);
         if (newSession || actualMicSource != source)
-            isMicInputEnabled = source == 2;
+            isMicInputEnabled = source != 0; // odin3: on from the start, on the TV no finger reaches the toggle
         actualMicSource = source;
     }
 
